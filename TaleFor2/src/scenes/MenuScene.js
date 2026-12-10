@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import SoundManager from './SoundManager.js';
+import GameSettings from '../config/GameSettings.js';
 
 export default class MenuScene extends Phaser.Scene {
 
@@ -20,6 +21,8 @@ export default class MenuScene extends Phaser.Scene {
     }
 
     create() {
+
+        this.sound.setVolume(GameSettings.getVolume() / 100);
 
         this.soundManager = new SoundManager(this);
         this.soundManager.playMusic("MusicaMenu", { loop: true, volume: 0.5 });
@@ -141,7 +144,8 @@ export default class MenuScene extends Phaser.Scene {
 
             case 1:
 
-                console.log("Configuración");
+                this.soundManager.stopMusic("MusicaMenu");
+                this.scene.start('SettingsScene');
 
                 break;
 

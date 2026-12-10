@@ -10,6 +10,7 @@ import SpeedupplayerObstacle from '../entities/Obstacles/SpeedupplayerObstacle.j
 import SpeedupotherplayerObstacle from '../entities/Obstacles/SpeedupotherplayerObstacle.js';
 import SlowplayerObstacle from '../entities/Obstacles/SlowplayerObstacle.js';
 import SlowotherplayerObstacle from '../entities/Obstacles/SlowotherplayerObstacle.js';
+import GameSettings from '../config/GameSettings.js';
 
 // Benjamin, Sebastián y Marcos
 
@@ -57,16 +58,14 @@ export default class GameScene extends Phaser.Scene {
 
         this.timer = new Timer(this, 0, 120);
 
+        // Obtener configuración de controles
+        const controls = GameSettings.getControls();
+
         // Jugador 1
-        this.controls1 = this.input.keyboard.addKeys({
-            up: 'W',
-            down: 'S',
-            left: 'A',
-            right: 'D'
-        });
+        this.controls1 = this.input.keyboard.addKeys(controls.player1);
 
         // Jugador 2
-        this.controls2 = this.input.keyboard.createCursorKeys();
+        this.controls2 = this.input.keyboard.addKeys(controls.player2);
 
         // Asignar controles
         this.player1.controls = this.controls1;
