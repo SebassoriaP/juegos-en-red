@@ -182,7 +182,7 @@ export default class Obstacle_Manager {
     spawnRotator() {
         console.log("Spawn Rotator");
         let rotator;
-        let randomSpeed = Phaser.Math.Between(100, 300);
+        let randomSpeed = Phaser.Math.Between(200, 400);
         if(Math.random() > 0.5) {
             const randomX = Math.random();
             const randomY = Phaser.Math.Between(50, 450);
