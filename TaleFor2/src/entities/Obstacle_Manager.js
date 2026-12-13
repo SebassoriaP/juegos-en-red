@@ -79,13 +79,13 @@ export default class Obstacle_Manager {
             }
 
             const randomValue = Math.random();
-            const chance = Math.min(0.7, this.initial_chance + this.chance_increment * this.reps);
+            const specialChance = Math.min(0.2, this.initial_chance + this.chance_increment * this.reps);
 
             const randomX = Math.random(); // Posición X aleatoria (800 o 0)
             const randomY = Phaser.Math.Between(50, 450);
             // const direction = this.aimToPlayer();
 
-            if (randomValue < chance) {
+            if (randomValue < specialChance) {
                 let obstacle = this.spawnObstacle(this.getRandomObstacleType(),
                 randomX < 0.5 ? 800 : 0, randomY, 
                 0.5

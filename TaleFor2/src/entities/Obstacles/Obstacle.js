@@ -55,7 +55,7 @@ export default class Obstacle {
     }
 
     aimToPlayer(){
-        const offset = 50;
+        const offset = 100;
 
         const playerCoordinates = this.scene.getRandomPlayerCoordinates();
 
