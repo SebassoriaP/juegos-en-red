@@ -1,6 +1,6 @@
 export default class HPBar {
 
-    constructor(scene, HPMax, HP) {
+    constructor(scene, HPMax, HP){
 
         this.scene = scene;
         this.HPMax = HPMax;
@@ -11,26 +11,25 @@ export default class HPBar {
         this.x = 250;
         this.y = 500;
 
-
         this.hpTitle = this.scene.add.text(205, this.y, 'HP', {
+
             fontFamily: 'monospace',
             fontSize: '22px',
             color: '#ffffff'
-        }).setOrigin(0.5);
 
+        }).setOrigin(0.5);
 
         this.hpBarBackground = this.scene.add.rectangle(
             this.x, this.y,
-            this.width, this.height, 
+            this.width, this.height,
             0x2D1B45
-        ).setOrigin(0, 0.5); // Mismo origen para que coincidan perfectamente
-
+        ).setOrigin(0, 0.5);
 
         this.hpBar = this.scene.add.rectangle(
             this.x, this.y,
-            this.width, this.height, 
+            this.width, this.height,
             0xA855F7
-        ).setOrigin(0, 0.5); 
+        ).setOrigin(0, 0.5);
 
         this.hpBar.width = (this.HP / this.HPMax) * this.width;
 
@@ -44,38 +43,51 @@ export default class HPBar {
 
         // Contador numérico
         this.hpText = this.scene.add.text(565, this.y, '', {
+
             fontFamily: 'monospace',
             fontSize: '20px',
             color: '#ffffff'
+
         }).setOrigin(0, 0.5);
 
-        this.modifyHP(0);
+        this.setHP(this.HP);
+
     }
 
-    update() {
-        
+    update(){
+
     }
-    
-    destroy() {
+
+    destroy(){
+
         this.hpTitle.destroy();
         this.hpBarBackground.destroy();
         this.hpBar.destroy();
         this.hpBorder.destroy();
         this.hpText.destroy();
+
     }
 
+    modifyHP(amount){
 
-    modifyHP(amount) {
-        this.HP += amount;
+        if(amount == 0){
 
-        if (this.HP > this.HPMax) {
-            this.HP = this.HPMax;
+            return;
+
         }
-        if (this.HP < 0) {
-            this.HP = 0;
-        }
+
+        this.scene.sendMatchAction("hp", amount);
+
+    }
+
+    setHP(value){
+
+        this.HP = Math.max(0, Math.min(this.HPMax, value));
 
         this.hpBar.width = (this.HP / this.HPMax) * this.width;
+
         this.hpText.setText(`${this.HP}/${this.HPMax}`);
+
     }
+
 }

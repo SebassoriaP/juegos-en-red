@@ -11,6 +11,7 @@ import SpeedupotherplayerObstacle from '../entities/Obstacles/Speedupotherplayer
 import SlowplayerObstacle from '../entities/Obstacles/SlowplayerObstacle.js';
 import SlowotherplayerObstacle from '../entities/Obstacles/SlowotherplayerObstacle.js';
 import GameSettings from '../config/GameSettings.js';
+import ConnectionManager from '../network/ConnectionManager.js';
 
 // Benjamin, Sebastián y Marcos
 
@@ -28,7 +29,37 @@ export default class GameScene extends Phaser.Scene {
         this.load.image('rotator_texture', 'assets/images/Rotador.png');
     }
 
-    create() {
+    async create(){
+
+        this.ready = false;
+        this.finished = false;
+        this.matchQueue = Promise.resolve();
+
+        this.events.once('shutdown', () => {
+
+            this.ready = false;
+            this.finished = true;
+
+        });
+
+        this.physics.world.pause();
+
+        try{
+
+            this.match = await ConnectionManager.startMatch();
+
+        } catch(error){
+
+            console.log("Error al iniciar partida", error);
+
+            this.physics.world.resume();
+
+            this.scene.start('MenuScene');
+
+            return;
+
+        }
+
         this.soundManager = new SoundManager(this);
         this.soundManager.stopMusic("MusicaMenu");
 
@@ -38,9 +69,10 @@ export default class GameScene extends Phaser.Scene {
             700, 400,
             0x202336
         );
+
         arena.setStrokeStyle(3, 0xffffff);
 
-        // Límites Físicos
+        // Límites físicos
         this.physics.world.setBounds(
             50, 25,
             700, 400
@@ -51,12 +83,16 @@ export default class GameScene extends Phaser.Scene {
 
         this.player1.setOtherPlayer(this.player2);
         this.player2.setOtherPlayer(this.player1);
-        this.playerGroup = this.add.group([this.player1.sprite, this.player2.sprite]);
 
-        this.hpBar = new HPBar(this, 20, 20);
-        // this.hpBar.modifyHP(-19);
+        this.playerGroup = this.add.group([
+            this.player1.sprite,
+            this.player2.sprite
+        ]);
 
-        this.timer = new Timer(this, 0, 120);
+        // HP y tiempo inicial del servidor
+        this.hpBar = new HPBar(this, this.match.maxHP, this.match.hp);
+
+        this.timer = new Timer(this, this.match.seconds, this.match.goalSeconds);
 
         // Obtener configuración de controles
         const controls = GameSettings.getControls();
@@ -72,11 +108,12 @@ export default class GameScene extends Phaser.Scene {
         this.player2.controls = this.controls2;
 
         this.obstacles = this.add.group();
-        // Para hacer que colisionen, mejorar en el futuro para manejar grupos
+
+        // Colisiones
         this.physics.add.overlap(
             this.playerGroup,
             this.obstacles,
-            this.handleCollision, // Función que se ejecutará al chocar
+            this.handleCollision,
             null,
             this
         );
@@ -84,70 +121,210 @@ export default class GameScene extends Phaser.Scene {
         this.Obstacle_Manager = new Obstacle_Manager(this, 1000, 10000, 0.0, 0.01, 5000, 0.2, 40, false);
 
         this.input.keyboard.on('keydown-ESC', () => {
+
+            if(!this.ready || this.finished){
+
+                return;
+
+            }
+
             this.scene.pause();
             this.scene.launch('PauseScene');
+
         });
 
         this.input.keyboard.on('keydown-M', () => {
+
             this.soundManager.toggleMute();
+
         });
+
+        this.ready = true;
+
+        this.physics.world.resume();
+
     }
 
-    update() {
+    update(){
+
+        if(!this.ready || this.finished){
+
+            return;
+
+        }
+
+        if(!ConnectionManager.connected){
+
+            this.finished = true;
+
+            this.scene.start('MenuScene');
+
+            return;
+
+        }
+
         this.player1.update();
         this.player2.update();
 
         this.Obstacle_Manager.update();
+
         this.obstacles.getChildren().slice().forEach(obstacle => {
+
             obstacle.parentClass.update();
+
         });
 
-        if (this.hpBar.HP <= 0) {
-            this.soundManager.playSfx("Muerte", { volume: 0.8 });
-            this.scene.start('EndScene', { winner: false });
-        } else if (this.timer.seconds >= this.timer.goalSeconds) {
-            this.scene.start('EndScene', { winner: true });
-        }
     }
 
-    handleCollision(playerSprite, obstacleSprite) {
+    sendMatchAction(action, amount){
+
+        if(!this.ready || this.finished || !ConnectionManager.connected){
+
+            return;
+
+        }
+
+        const matchId = this.match.id;
+
+        this.matchQueue = this.matchQueue.then(async () => {
+
+            if(!this.ready || this.finished || this.match.id != matchId){
+
+                return;
+
+            }
+
+            if(!ConnectionManager.connected){
+
+                throw new Error("Conexión perdida");
+
+            }
+
+            const match = await ConnectionManager.updateMatch(
+                matchId,
+                action,
+                amount
+            );
+
+            if(!this.ready || this.finished || this.match.id != matchId){
+
+                return;
+
+            }
+
+            this.match = match;
+
+            this.hpBar.setHP(this.match.hp);
+
+            this.timer.setSeconds(this.match.seconds);
+
+            if(this.match.status == "lost"){
+
+                this.finished = true;
+
+                this.soundManager.playSfx("Muerte", { volume: 0.8 });
+
+                this.scene.stop('PauseScene');
+
+                this.scene.start('EndScene', { winner: false });
+
+            } else if(this.match.status == "won"){
+
+                this.finished = true;
+
+                this.scene.stop('PauseScene');
+
+                this.scene.start('EndScene', { winner: true });
+
+            }
+
+        }).catch(error => {
+
+            if(!this.ready || this.finished || this.match.id != matchId){
+
+                return;
+
+            }
+
+            console.log("Error al actualizar partida", error);
+
+            this.finished = true;
+
+            this.scene.stop('PauseScene');
+
+            this.scene.start('MenuScene');
+
+        });
+
+    }
+
+    handleCollision(playerSprite, obstacleSprite){
+
+        if(!this.ready || this.finished || !ConnectionManager.connected){
+
+            return;
+
+        }
+
         const player = playerSprite.parentClass;
         const obstacle = obstacleSprite.parentClass;
 
         const colision = obstacle.executeCollision(player);
 
-            if (colision) {
-        if (
-            obstacle instanceof SpeedupplayerObstacle || obstacle instanceof SpeedupotherplayerObstacle) {
-        // Obstáculos que dan velocidad al jugador o al compañero
-            this.soundManager.playSfx("PowerUp", { volume: 0.65 });
-        } else if (obstacle instanceof CursedObstacle) {
-        // Obstáculo rojo que quita 2 puntos de vida
-            this.soundManager.playSfx("Hit", { volume: 0.7 });
-        } else if (obstacle instanceof SlowplayerObstacle  || obstacle instanceof SlowotherplayerObstacle) {
-        // Obstáculo que ralentiza al jugador
-            this.soundManager.playSfx("SlowObstacle", { volume: 0.7 });
-        } else if (obstacle instanceof HealingObstacle) {
-        // Obstáculo que cura al jugador
-            this.soundManager.playSfx("heal_04", { volume: 0.4 });
-        } else 
-        {
-        // Obstáculo normal que quita 1 punto de vida
-            this.soundManager.playSfx("Hit", { volume: 0.7 });
+        if(colision){
+
+            if(obstacle instanceof SpeedupplayerObstacle || obstacle instanceof SpeedupotherplayerObstacle){
+
+                // Obstáculos que dan velocidad al jugador o al compañero
+                this.soundManager.playSfx("PowerUp", { volume: 0.65 });
+
+            } else if(obstacle instanceof CursedObstacle){
+
+                // Obstáculo rojo que quita 2 puntos de vida
+                this.soundManager.playSfx("Hit", { volume: 0.7 });
+
+            } else if(obstacle instanceof SlowplayerObstacle || obstacle instanceof SlowotherplayerObstacle){
+
+                // Obstáculo que ralentiza al jugador
+                this.soundManager.playSfx("SlowObstacle", { volume: 0.7 });
+
+            } else if(obstacle instanceof HealingObstacle){
+
+                // Obstáculo que cura al jugador
+                this.soundManager.playSfx("heal_04", { volume: 0.4 });
+
+            } else {
+
+                // Obstáculo normal que quita 1 punto de vida
+                this.soundManager.playSfx("Hit", { volume: 0.7 });
+
+            }
+
+            obstacle.destroy();
+
         }
 
-        obstacle.destroy();
-    }
     }
 
+    addObstacle(obstacle){
 
-    addObstacle(obstacle) {
         this.obstacles.add(obstacle.sprite);
+
     }
 
-    getRandomPlayerCoordinates() {
+    getRandomPlayerCoordinates(){
+
         const players = [this.player1, this.player2];
+
         const randomPlayer = Phaser.Utils.Array.GetRandom(players);
-        return { x: randomPlayer.sprite.x, y: randomPlayer.sprite.y };
+
+        return {
+
+            x: randomPlayer.sprite.x,
+            y: randomPlayer.sprite.y
+
+        };
+
     }
+
 }
