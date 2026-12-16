@@ -22,6 +22,28 @@ export default class MenuScene extends Phaser.Scene {
 
     create() {
 
+        fetch("/api/health")
+        .then(response => {
+
+            if(response.ok == true){
+
+                return response.json();
+
+            }
+
+            throw new Error("Error HTTP: " + response.status);
+
+
+        })
+        .then(data => console.log(data))
+
+        .catch(error => {
+
+            console.log("Error de conexión", error);
+
+        });
+
+
         this.sound.setVolume(GameSettings.getVolume() / 100);
 
         this.soundManager = new SoundManager(this);
