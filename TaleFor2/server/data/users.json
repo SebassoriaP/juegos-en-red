@@ -1,0 +1,23 @@
+[
+    {
+        "id": 1,
+        "nickname": "Sebas",
+        "gamesPlayed": 0,
+        "gamesWon": 0,
+        "bestHP": 0
+    },
+    {
+        "id": 2,
+        "nickname": "Marcos",
+        "gamesPlayed": 0,
+        "gamesWon": 0,
+        "bestHP": 0
+    },
+    {
+        "id": 3,
+        "nickname": "Prueba",
+        "gamesPlayed": 0,
+        "gamesWon": 0,
+        "bestHP": 0
+    }
+]
