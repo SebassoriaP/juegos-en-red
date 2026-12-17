@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import SoundManager from './SoundManager.js';
 import GameSettings from '../config/GameSettings.js';
+import ConnectionManager from '../network/ConnectionManager.js';
 
 export default class MenuScene extends Phaser.Scene {
 
@@ -22,27 +23,15 @@ export default class MenuScene extends Phaser.Scene {
 
     create() {
 
-        fetch("/api/health")
-        .then(response => {
+        if(!ConnectionManager.user){
 
-            if(response.ok == true){
+            this.scene.start('LoginScene');
 
-                return response.json();
+            return;
 
-            }
+        }
 
-            throw new Error("Error HTTP: " + response.status);
-
-
-        })
-        .then(data => console.log(data))
-
-        .catch(error => {
-
-            console.log("Error de conexión", error);
-
-        });
-
+        this.loggingOut = false;
 
         this.sound.setVolume(GameSettings.getVolume() / 100);
 
@@ -57,17 +46,48 @@ export default class MenuScene extends Phaser.Scene {
         this.cameras.main.setBackgroundColor('#000000');
 
         // Portada
-        const logo = this.add.image(400, 180, 'logo');
-        logo.setDisplaySize(650, 366);
+        const logo = this.add.image(400, 140, 'logo');
+        logo.setDisplaySize(500, 281);
+
+        // Usuario
+        this.add.text(20, 20, 'Usuario: ' + ConnectionManager.user.nickname, {
+
+            fontFamily: 'monospace',
+            fontSize: '16px',
+            color: '#ffffff'
+
+        });
+
+        // Estado de conexión
+        this.connectionText = this.add.text(780, 20, '', {
+
+            fontFamily: 'monospace',
+            fontSize: '16px',
+            color: '#22c55e'
+
+        }).setOrigin(1, 0);
+
+        // Estadísticas
+        this.add.rectangle(400, 270, 600, 75, 0x111111)
+        .setStrokeStyle(1, 0x444444);
+
+        this.add.rectangle(300, 270, 1, 50, 0x444444);
+        this.add.rectangle(500, 270, 1, 50, 0x444444);
+
+        this.createStat(200, 250, "PARTIDAS", ConnectionManager.user.gamesPlayed);
+
+        this.createStat(400, 250, "VICTORIAS", ConnectionManager.user.gamesWon);
+
+        this.createStat(600, 250, "MEJOR HP", ConnectionManager.user.bestHP);
 
         // Opciones del menú
-        this.options = ["JUGAR", "CONFIGURACIÓN", "CRÉDITOS"];
+        this.options = ["JUGAR", "CONFIGURACIÓN", "CRÉDITOS", "CERRAR SESIÓN"];
         this.selectedOption = 0;
         this.menuTexts = [];
 
         for(let i = 0; i < this.options.length; i++){
 
-            const text = this.add.text(400, 370 + i * 50, this.options[i], {
+            const text = this.add.text(400, 355 + i * 49, this.options[i], {
                 fontFamily: 'monospace',
                 fontSize: '22px',
                 color: '#ffffff'
@@ -78,7 +98,7 @@ export default class MenuScene extends Phaser.Scene {
         }
 
         // Corazón selector
-        this.selector = this.add.text(240, 370, '♥', {
+        this.selector = this.add.text(240, 355, '♥', {
             fontFamily: 'monospace',
             fontSize: '26px',
             color: '#A855F7'
@@ -121,13 +141,59 @@ export default class MenuScene extends Phaser.Scene {
         });
 
         // Instrucciones
-        this.add.text(400, 560, '↑ ↓ SELECCIONAR | ENTER CONFIRMAR', {
+        this.add.text(400, 570, '↑ ↓ SELECCIONAR | ENTER CONFIRMAR', {
             fontFamily: 'monospace',
             fontSize: '14px',
             color: '#aaaaaa'
         }).setOrigin(0.5);
 
         this.updateSelector();
+
+        this.updateConnection();
+
+    }
+
+    createStat(x, y, title, value){
+
+        this.add.text(x, y, title, {
+
+            fontFamily: 'monospace',
+            fontSize: '14px',
+            color: '#aaaaaa'
+
+        }).setOrigin(0.5);
+
+        this.add.text(x, y + 32, String(value), {
+
+            fontFamily: 'monospace',
+            fontSize: '26px',
+            color: '#ffffff'
+
+        }).setOrigin(0.5);
+
+    }
+
+    updateConnection(){
+
+        if(ConnectionManager.connected){
+
+            this.connectionText.setColor('#22c55e');
+
+            this.connectionText.setText("● Conectados: " + ConnectionManager.connectedCount);
+
+        } else {
+
+            this.connectionText.setColor('#ff5555');
+
+            this.connectionText.setText("● Desconectado");
+
+        }
+
+    }
+
+    update(){
+
+        this.updateConnection();
 
     }
 
@@ -152,11 +218,23 @@ export default class MenuScene extends Phaser.Scene {
 
     }
 
-    selectOption(){
+    async selectOption(){
+
+        if(this.loggingOut){
+
+            return;
+
+        }
 
         switch(this.selectedOption){
 
             case 0:
+
+                if(!ConnectionManager.connected){
+
+                    return;
+
+                }
 
                 this.soundManager.stopMusic("MusicaMenu");
                 this.soundManager.playSfx("Start", { volume: 0.6 });
@@ -175,6 +253,18 @@ export default class MenuScene extends Phaser.Scene {
 
                 this.soundManager.stopMusic("MusicaMenu");
                 this.scene.start('CreditsScene');
+
+                break;
+
+            case 3:
+
+                this.loggingOut = true;
+
+                this.soundManager.stopMusic("MusicaMenu");
+
+                await ConnectionManager.logout();
+
+                this.scene.start('LoginScene');
 
                 break;
 
