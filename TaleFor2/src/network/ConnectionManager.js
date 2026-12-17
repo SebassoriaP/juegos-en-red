@@ -74,7 +74,11 @@ export default class ConnectionManager {
 
         if(!response.ok){
 
-            throw new Error(data.message);
+            const error = new Error(data.message);
+
+            error.status = response.status;
+
+            throw error;
 
         }
 
@@ -94,7 +98,17 @@ export default class ConnectionManager {
 
         this.stopKeepAlive();
 
+        let checking = false;
+
         const checkConnection = async () => {
+
+            if(checking || !this.session){
+
+                return;
+
+            }
+
+            checking = true;
 
             const session = this.session;
 
@@ -104,15 +118,32 @@ export default class ConnectionManager {
 
             } catch(error){
 
-                if(this.session == session){
+                if(this.session !== session){
 
-                    this.connected = false;
-
-                    this.connectedCount = 0;
-
-                    console.log("Error de conexión", error);
+                    return;
 
                 }
+
+                this.connected = false;
+                this.connectedCount = 0;
+
+                if(error.status == 404 || error.status == 401){
+
+                    try{
+
+                        await this.reconnect(session);
+
+                    } catch(error){
+
+                        console.log("Esperando al servidor");
+
+                    }
+
+                }
+
+            } finally{
+
+                checking = false;
 
             }
 
@@ -121,6 +152,86 @@ export default class ConnectionManager {
         checkConnection();
 
         this.interval = setInterval(checkConnection, 3000);
+
+    }
+
+    static async reconnect(session){
+
+        const response = await fetch('/api/sessions', {
+
+            method: 'POST',
+
+            headers: {
+                'Content-Type': 'application/json'
+            },
+
+            body: JSON.stringify({
+                nickname: this.user.nickname
+            }),
+
+            signal: AbortSignal.timeout(2500)
+
+        });
+
+        const data = await response.json();
+
+        if(!response.ok){
+
+            throw new Error(data.message);
+
+        }
+
+        if(this.session !== session){
+
+            return;
+
+        }
+
+        this.user = data.user;
+        this.session = data.session;
+        this.connected = true;
+
+        console.log("Sesión recuperada");
+
+    }
+
+    static async getMatch(matchId){
+
+        const response = await fetch('/api/matches/' + matchId, {
+
+            signal: AbortSignal.timeout(2500)
+
+        });
+
+        if(response.status == 404){
+
+            return null;
+
+        }
+
+        if(!response.ok){
+
+            throw new Error("Error al recuperar la partida");
+
+        }
+
+        const match = await response.json();
+
+        const userResponse = await fetch('/api/users/' + this.user.id, {
+
+            signal: AbortSignal.timeout(2500)
+
+        });
+
+        if(!userResponse.ok){
+
+            throw new Error("Error al recuperar el usuario");
+
+        }
+
+        this.user = await userResponse.json();
+
+        return match;
 
     }
 
