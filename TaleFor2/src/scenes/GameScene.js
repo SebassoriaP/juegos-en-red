@@ -33,6 +33,8 @@ export default class GameScene extends Phaser.Scene {
 
         this.ready = false;
         this.finished = false;
+        this.reconnecting = false;
+        this.wasPaused = false;
         this.matchQueue = Promise.resolve();
 
         this.events.once('shutdown', () => {
@@ -122,7 +124,7 @@ export default class GameScene extends Phaser.Scene {
 
         this.input.keyboard.on('keydown-ESC', () => {
 
-            if(!this.ready || this.finished){
+            if(!this.ready || this.finished || this.reconnecting || !ConnectionManager.connected){
 
                 return;
 
@@ -147,7 +149,7 @@ export default class GameScene extends Phaser.Scene {
 
     update(){
 
-        if(!this.ready || this.finished){
+        if(!this.ready || this.finished || this.reconnecting){
 
             return;
 
@@ -155,9 +157,7 @@ export default class GameScene extends Phaser.Scene {
 
         if(!ConnectionManager.connected){
 
-            this.finished = true;
-
-            this.scene.start('MenuScene');
+            this.showDisconnect();
 
             return;
 
@@ -178,7 +178,7 @@ export default class GameScene extends Phaser.Scene {
 
     sendMatchAction(action, amount){
 
-        if(!this.ready || this.finished || !ConnectionManager.connected){
+        if(!this.ready || this.finished || this.reconnecting || !ConnectionManager.connected){
 
             return;
 
@@ -188,7 +188,7 @@ export default class GameScene extends Phaser.Scene {
 
         this.matchQueue = this.matchQueue.then(async () => {
 
-            if(!this.ready || this.finished || this.match.id != matchId){
+            if(!this.ready || this.finished || this.reconnecting || this.match.id != matchId){
 
                 return;
 
@@ -196,7 +196,9 @@ export default class GameScene extends Phaser.Scene {
 
             if(!ConnectionManager.connected){
 
-                throw new Error("Conexión perdida");
+                this.showDisconnect();
+
+                return;
 
             }
 
@@ -206,37 +208,13 @@ export default class GameScene extends Phaser.Scene {
                 amount
             );
 
-            if(!this.ready || this.finished || this.match.id != matchId){
+            if(!this.ready || this.finished || this.reconnecting || this.match.id != matchId){
 
                 return;
 
             }
 
-            this.match = match;
-
-            this.hpBar.setHP(this.match.hp);
-
-            this.timer.setSeconds(this.match.seconds);
-
-            if(this.match.status == "lost"){
-
-                this.finished = true;
-
-                this.soundManager.playSfx("Muerte", { volume: 0.8 });
-
-                this.scene.stop('PauseScene');
-
-                this.scene.start('EndScene', { winner: false });
-
-            } else if(this.match.status == "won"){
-
-                this.finished = true;
-
-                this.scene.stop('PauseScene');
-
-                this.scene.start('EndScene', { winner: true });
-
-            }
+            this.applyMatchState(match);
 
         }).catch(error => {
 
@@ -248,19 +226,73 @@ export default class GameScene extends Phaser.Scene {
 
             console.log("Error al actualizar partida", error);
 
-            this.finished = true;
+            ConnectionManager.connected = false;
+            ConnectionManager.connectedCount = 0;
 
-            this.scene.stop('PauseScene');
-
-            this.scene.start('MenuScene');
+            this.showDisconnect();
 
         });
 
     }
 
+    applyMatchState(match){
+
+        this.match = match;
+
+        this.hpBar.setHP(match.hp);
+        this.timer.setSeconds(match.seconds);
+
+        if(match.status == "lost"){
+
+            this.finished = true;
+
+            this.soundManager.playSfx("Muerte", { volume: 0.8 });
+
+            this.scene.stop('PauseScene');
+
+            this.scene.start('EndScene', { winner: false });
+
+        } else if(match.status == "won"){
+
+            this.finished = true;
+
+            this.scene.stop('PauseScene');
+
+            this.scene.start('EndScene', { winner: true });
+
+        }
+
+    }
+
+    showDisconnect(){
+
+        if(!this.ready || this.finished || this.reconnecting){
+
+            return;
+
+        }
+
+        this.reconnecting = true;
+
+        this.wasPaused = this.scene.isActive('PauseScene');
+
+        this.input.keyboard.resetKeys();
+
+        if(this.wasPaused){
+
+            this.scene.pause('PauseScene');
+
+        }
+
+        this.scene.pause('GameScene');
+
+        this.scene.launch('DisconnectScene');
+
+    }
+
     handleCollision(playerSprite, obstacleSprite){
 
-        if(!this.ready || this.finished || !ConnectionManager.connected){
+        if(!this.ready || this.finished || this.reconnecting || !ConnectionManager.connected){
 
             return;
 

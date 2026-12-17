@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import ConnectionManager from '../network/ConnectionManager.js';
 
 export default class PauseScene extends Phaser.Scene {
 
@@ -31,14 +32,33 @@ export default class PauseScene extends Phaser.Scene {
         }).setOrigin(0.5);
 
         this.input.keyboard.on('keydown-ESC', () => {
+            
+            if(!ConnectionManager.connected) return;
+
             this.scene.resume('GameScene');
             this.scene.stop();
+
         });
 
         this.input.keyboard.on('keydown-M', () => {
+
+            if(!ConnectionManager.connected) return;
+
             this.scene.stop('GameScene');
             this.scene.start('MenuScene');
+
         });
 
     }
+
+    update(){
+
+        if(!ConnectionManager.connected){
+
+            this.scene.get('GameScene').showDisconnect();
+
+        }
+
+    }
+
 }
