@@ -1,49 +1,66 @@
-export default class ConnectionManager {
+class ConnectionManager {
 
-    static user = null;
+    constructor(){
 
-    static session = null;
+        this.user = null;
+        this.session = null;
+        this.connectedCount = 0;
+        this.connected = false;
+        this.interval = null;
+        this.checking = false;
 
-    static connectedCount = 0;
+    }
 
-    static connected = false;
+    async request(url, method = 'GET', body){
 
-    static interval = null;
-
-    static async login(nickname){
-
-        const response = await fetch('/api/sessions', {
-
-            method: 'POST',
-
-            headers: {
-
-                'Content-Type': 'application/json'
-
-            },
-
-            body: JSON.stringify({
-
-                nickname: nickname
-
-            }),
-
+        const options = {
+            method: method,
             signal: AbortSignal.timeout(2500)
+        };
 
-        });
+        if(body !== undefined){
 
-        const data = await response.json();
+            options.headers = {
+                'Content-Type': 'application/json'
+            };
 
-        if(!response.ok){
-
-            throw new Error(data.message);
+            options.body = JSON.stringify(body);
 
         }
 
+        const response = await fetch(url, options);
+        const data = await response.json().catch(() => null);
+
+        if(!response.ok){
+
+            const error = new Error(
+                data?.message || 'Error HTTP: ' + response.status
+            );
+
+            error.status = response.status;
+
+            throw error;
+
+        }
+
+        if(data === null){
+
+            throw new Error('Respuesta no válida');
+
+        }
+
+        return data;
+
+    }
+
+    async login(nickname){
+
+        const data = await this.request('/api/sessions', 'POST', {
+            nickname: nickname
+        });
+
         this.user = data.user;
-
         this.session = data.session;
-
         this.connected = true;
 
         this.startKeepAlive();
@@ -52,318 +69,137 @@ export default class ConnectionManager {
 
     }
 
-    static async keepAlive(){
-
-        if(!this.session){
-
-            throw new Error("No hay sesión activa");
-
-        }
-
-        const session = this.session;
-
-        const response = await fetch('/api/sessions/' + session.id, {
-
-            method: 'PUT',
-
-            signal: AbortSignal.timeout(2500)
-
-        });
-
-        const data = await response.json();
-
-        if(!response.ok){
-
-            const error = new Error(data.message);
-
-            error.status = response.status;
-
-            throw error;
-
-        }
-
-        if(this.session == session){
-
-            this.connectedCount = data.connected;
-
-            this.connected = true;
-
-        }
-
-        return data;
-
-    }
-
-    static startKeepAlive(){
+    startKeepAlive(){
 
         this.stopKeepAlive();
 
-        let checking = false;
+        this.checkConnection();
 
-        const checkConnection = async () => {
-
-            if(checking || !this.session){
-
-                return;
-
-            }
-
-            checking = true;
-
-            const session = this.session;
-
-            try{
-
-                await this.keepAlive();
-
-            } catch(error){
-
-                if(this.session !== session){
-
-                    return;
-
-                }
-
-                this.connected = false;
-                this.connectedCount = 0;
-
-                if(error.status == 404 || error.status == 401){
-
-                    try{
-
-                        await this.reconnect(session);
-
-                    } catch(error){
-
-                        console.log("Esperando al servidor");
-
-                    }
-
-                }
-
-            } finally{
-
-                checking = false;
-
-            }
-
-        };
-
-        checkConnection();
-
-        this.interval = setInterval(checkConnection, 3000);
+        this.interval = setInterval(() => this.checkConnection(), 3000);
 
     }
 
-    static async reconnect(session){
+    async checkConnection(){
 
-        const response = await fetch('/api/sessions', {
+        if(this.checking || !this.session) return;
 
-            method: 'POST',
+        this.checking = true;
 
-            headers: {
-                'Content-Type': 'application/json'
-            },
+        const session = this.session;
 
-            body: JSON.stringify({
-                nickname: this.user.nickname
-            }),
+        try{
 
-            signal: AbortSignal.timeout(2500)
+            const data = await this.request(
+                '/api/sessions/' + session.id, 'PUT'
+            );
 
+            if(this.session === session){
+
+                this.connectedCount = data.connected;
+                this.connected = true;
+
+            }
+
+        } catch(error){
+
+            if(this.session !== session) return;
+
+            this.connected = false;
+            this.connectedCount = 0;
+
+            if(error.status === 404 || error.status === 401){
+
+                try{
+
+                    await this.reconnect(session);
+
+                } catch(error){
+
+                    console.log('Esperando al servidor');
+
+                }
+
+            }
+
+        } finally{
+
+            this.checking = false;
+
+        }
+
+    }
+
+    async reconnect(session){
+
+        const data = await this.request('/api/sessions', 'POST', {
+            nickname: this.user.nickname
         });
 
-        const data = await response.json();
-
-        if(!response.ok){
-
-            throw new Error(data.message);
-
-        }
-
-        if(this.session !== session){
-
-            return;
-
-        }
+        if(this.session !== session) return;
 
         this.user = data.user;
         this.session = data.session;
         this.connected = true;
 
-        console.log("Sesión recuperada");
+        console.log('Sesión recuperada');
 
     }
 
-    static async getMatch(matchId){
+    stopKeepAlive(){
 
-        const response = await fetch('/api/matches/' + matchId, {
-
-            signal: AbortSignal.timeout(2500)
-
-        });
-
-        if(response.status == 404){
-
-            return null;
-
-        }
-
-        if(!response.ok){
-
-            throw new Error("Error al recuperar la partida");
-
-        }
-
-        const match = await response.json();
-
-        const userResponse = await fetch('/api/users/' + this.user.id, {
-
-            signal: AbortSignal.timeout(2500)
-
-        });
-
-        if(!userResponse.ok){
-
-            throw new Error("Error al recuperar el usuario");
-
-        }
-
-        this.user = await userResponse.json();
-
-        return match;
+        clearInterval(this.interval);
+        this.interval = null;
 
     }
 
-    static stopKeepAlive(){
-
-        if(this.interval != null){
-
-            clearInterval(this.interval);
-
-            this.interval = null;
-
-        }
-
-    }
-
-    static async logout(){
+    async logout(){
 
         this.stopKeepAlive();
 
         const session = this.session;
 
         this.user = null;
-
         this.session = null;
-
         this.connectedCount = 0;
-
         this.connected = false;
+
+        if(!session) return;
 
         try{
 
-            if(session){
-
-                await fetch('/api/sessions/' + session.id, {
-
-                    method: 'DELETE',
-
-                    signal: AbortSignal.timeout(2500)
-
-                });
-
-            }
+            await this.request('/api/sessions/' + session.id, 'DELETE');
 
         } catch(error){
 
-            console.log("Error al cerrar sesión", error);
+            console.log('Error al cerrar sesión', error);
 
         }
 
     }
 
-    static async startMatch(){
+    async startMatch(){
 
-        if(!this.session){
+        if(!this.session) throw new Error('No hay sesión activa');
 
-            throw new Error("No hay sesión activa");
-
-        }
-
-        const response = await fetch('/api/matches', {
-
-            method: 'POST',
-
-            headers: {
-
-                'Content-Type': 'application/json'
-
-            },
-
-            body: JSON.stringify({
-
-                sessionId: this.session.id
-
-            }),
-
-            signal: AbortSignal.timeout(2500)
-
+        return this.request('/api/matches', 'POST', {
+            sessionId: this.session.id
         });
 
-        const data = await response.json();
-
-        if(!response.ok){
-
-            throw new Error(data.message);
-
-        }
-
-        return data;
-
     }
 
-    static async updateMatch(matchId, action, amount){
+    async updateMatch(matchId, action, amount){
 
-        if(!this.session){
-
-            throw new Error("No hay sesión activa");
-
-        }
+        if(!this.session) throw new Error('No hay sesión activa');
 
         const session = this.session;
 
-        const response = await fetch('/api/matches/' + matchId, {
-
-            method: 'PUT',
-
-            headers: {
-
-                'Content-Type': 'application/json'
-
-            },
-
-            body: JSON.stringify({
-
-                sessionId: session.id,
-                action: action,
-                amount: amount
-
-            }),
-
-            signal: AbortSignal.timeout(2500)
-
+        const data = await this.request('/api/matches/' + matchId, 'PUT', {
+            sessionId: session.id,
+            action: action,
+            amount: amount
         });
 
-        const data = await response.json();
-
-        if(!response.ok){
-
-            throw new Error(data.message);
-
-        }
-
-        if(this.session == session){
+        if(this.session === session){
 
             this.user = data.user;
 
@@ -373,4 +209,40 @@ export default class ConnectionManager {
 
     }
 
+    async getMatch(matchId){
+
+        const session = this.session;
+
+        if(!session) throw new Error('No hay sesión activa');
+
+        let match;
+
+        try{
+
+            match = await this.request('/api/matches/' + matchId);
+
+        } catch(error){
+
+            if(error.status === 404) return null;
+
+            throw error;
+
+        }
+
+        const user = await this.request('/api/users/' + session.userId);
+
+        if(this.session !== session){
+
+            throw new Error('La sesión ha cambiado');
+
+        }
+
+        this.user = user;
+
+        return match;
+
+    }
+
 }
+
+export default new ConnectionManager();

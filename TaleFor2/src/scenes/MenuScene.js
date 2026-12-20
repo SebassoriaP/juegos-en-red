@@ -220,7 +220,7 @@ export default class MenuScene extends Phaser.Scene {
 
     async selectOption(){
 
-        if(this.loggingOut){
+        if(this.loggingOut || !ConnectionManager.connected){
 
             return;
 
@@ -229,12 +229,6 @@ export default class MenuScene extends Phaser.Scene {
         switch(this.selectedOption){
 
             case 0:
-
-                if(!ConnectionManager.connected){
-
-                    return;
-
-                }
 
                 this.soundManager.stopMusic("MusicaMenu");
                 this.soundManager.playSfx("Start", { volume: 0.6 });
