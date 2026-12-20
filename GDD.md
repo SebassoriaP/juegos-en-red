@@ -4,7 +4,7 @@
 **Asignatura:** Juegos en Red  
 **Grupo:** D  
 **Integrantes:** Sebastián Soria, Benjamín Agüera y Marcos Varona  
-**Fase:** 2 — Implementación del videojuego local.
+**Fase:** 3 — Comunicación cliente-servidor mediante API REST.
 
 ## Índice
 
@@ -41,9 +41,11 @@ La estética elegida es pixel-art, principalmente por su simpleza y sencillez.
 - **Duración de la partida:** 120 segundos.
 - **Estilo gráfico:** pixel-art en 2D.
 - **Cámara:** fija, mostrando toda la arena.
-- **Modalidad actual:** multijugador local.
-- **Modalidad futura:** multijugador en red.
+- **Modalidad actual:** multijugador local con comunicación cliente-servidor.
+- **Modalidad futura:** multijugador en red mediante WebSockets.
 - **Motor:** Phaser 3.
+- **Servidor:** Node.js y Express.
+- **Comunicación:** HTTP mediante API REST.
 
 ## Mecánicas
 
@@ -124,12 +126,17 @@ La interfaz muestra:
 - Temporizador con el tiempo restante.
 - Cambio del color del temporizador durante los últimos 10 segundos.
 
-El videojuego cuenta con cuatro escenas:
+El videojuego cuenta con las siguientes escenas:
 
-- **MenuScene:** menú principal.
+- **LoginScene:** inicio de sesión mediante nickname.
+- **MenuScene:** menú principal, estadísticas del usuario y estado de conexión.
 - **GameScene:** desarrollo de la partida.
 - **PauseScene:** menú de pausa.
 - **EndScene:** pantalla de victoria o derrota.
+- **SettingsScene:** configuración del volumen.
+- **ControlsScene:** personalización de los controles.
+- **CreditsScene:** créditos del videojuego.
+- **DisconnectScene:** pantalla de desconexión y recuperación de la conexión.
 
 ### Recursos gráficos
 
@@ -171,11 +178,18 @@ Los recursos gráficos se utilizan en formato PNG, manteniendo una estética pix
 
 ## Multijugador
 
+### Fase 2 — Multijugador local
 En la Fase 2, el videojuego permite que dos jugadores jueguen en un mismo ordenador, compartiendo teclado y pantalla.
 
-Ambos jugadores disponen de controles independientes, pero comparten la salud y el objetivo de supervivencia.
+El jugador 1 se controla con las teclas WASD y el jugador 2 con las flechas direccionales. Ambos jugadores pueden personalizar sus controles desde el menú de configuración.
 
-Posteriormente, se plantea adaptar el videojuego para que ambos jugadores puedan jugar desde diferentes ordenadores conectados mediante red, manteniendo sincronizados los movimientos, obstáculos, salud y tiempo restante de la partida.
+### Fase 3 — Comunicación cliente-servidor
+
+Se incorpora un servidor mediante Node.js y Express que permite gestionar usuarios, sesiones, partidas y estadísticas.
+
+Durante esta fase, los dos jugadores siguen jugando de forma local, mientras que el servidor gestiona la salud compartida, el tiempo de partida y el resultado final.
+
+El servidor permite mantener varias sesiones y partidas independientes de forma simultánea.
 
 ## Movimiento y colisiones
 
@@ -197,11 +211,41 @@ Los obstáculos que salen de los límites de la pantalla se eliminan para evitar
 
 ## Comunicación
 
+### Comunicación cliente-servidor
+
+El cliente, desarrollado mediante Phaser, se comunica con el servidor Express mediante peticiones HTTP a una API REST.
+
+Se utilizan los métodos GET, POST, PUT y DELETE para consultar información, crear usuarios y partidas, actualizar su estado y cerrar sesiones.
+
+La comunicación desde el cliente se gestiona mediante la clase ConnectionManager.
+
+### Usuarios y estadísticas
+
+Los usuarios acceden al videojuego mediante un nickname. El servidor permite registrar nuevos usuarios y recuperar los datos de aquellos que ya existen.
+
+Se almacenan las siguientes estadísticas:
+
+- Partidas finalizadas.
+- Partidas ganadas.
+- Mayor cantidad de salud restante al conseguir una victoria.
+
+Estos datos se guardan en un archivo JSON para conservarlos después de reiniciar el servidor.
+
+### Gestión de conexiones
+
+El cliente realiza una petición al servidor cada 3 segundos mediante un sistema keep-alive.
+
+El servidor comprueba periódicamente las sesiones y elimina aquellas que llevan más de 10 segundos sin actividad.
+
+El menú principal muestra el estado de conexión y la cantidad de sesiones activas.
+
+Cuando se pierde la conexión durante una partida, el videojuego se pausa y muestra una pantalla de desconexión mientras intenta recuperar la sesión.
+
+Si la partida sigue existiendo en el servidor, se puede reanudar. Si el servidor se ha reiniciado y la partida ya no existe, se vuelve al menú principal.
+
 TaleFor2 está dirigido a jugadores que disfrutan de los videojuegos cooperativos y las partidas cortas.
 
-Para dar a conocer el proyecto, se pueden compartir capturas de pantalla, vídeos cortos de las partidas y avances del desarrollo.
-
-Además, el repositorio de GitHub permite mostrar la documentación, los recursos gráficos y la evolución del videojuego.
+El repositorio de GitHub permite mostrar la documentación, los recursos gráficos y la evolución del videojuego.
 
 ## Sonido
 
@@ -229,3 +273,7 @@ En las tierras de Unrelated, los héroes Papyrus y Sans se adentran en territori
 - **Phaser 3.** Framework utilizado para el desarrollo del videojuego. https://phaser.io/
 
 - **Vite.** Herramienta utilizada para el entorno de desarrollo. https://vite.dev/
+
+- **Express.** Framework utilizado para implementar el servidor y la API REST. https://expressjs.com/
+
+- **Material de la asignatura Juegos en Red.** Ejemplo de Pong utilizado como referencia para la arquitectura cliente-servidor y el sistema de detección de conexiones.
